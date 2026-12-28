@@ -1,0 +1,16 @@
+name: shorturl
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.0
+    # In memory: data is lost when it stops. Shared: one database for every region
+    # and credential, so any local tool sees the same tables.
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb", "-disableTelemetry"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      # Any HTTP answer will do; a plain GET gets status 400.
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
