@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: URL shortener
+  version: 1.0.0
+  description: |
+    Contract between the frontend and the backend.
+    Provider: backend (`internal/httpapi`). Users: frontend (`web`) and `cmd/mockapi`.
+
+    Every response from the server carries `X-Content-Type-Options: nosniff`.
+    On AWS the load balancer can itself answer 502, 503 or 504 with an HTML body, so
+    clients must treat an error that is not in our JSON format as `internal_error`.
+    HTML responses also carry this exact header:
+
+    `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`
+servers:
+  - url: http://localhost:8080
+    description: Local server
+security: []
+tags:
+  - name: links
+  - name: pages
+  - name: operations
+paths:
+  /:
+    get:
+      tags: [pages]
+      operationId: getHome
+      summary: Create-link page (web/index.html)
+      responses:
+        "200":
+          description: The page
+          content:
+            text/html:
+              schema: {type: string}
+  /static/{file}:
+    get:
+      tags: [pages]
+      operationId: getStatic
+      summary: CSS, JavaScript and images from web/static
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: The file, with the content type for its extension
+        "404":
+          description: No such file
+  /urls:
+    post:
+      tags: [links]
+      operationId: createLink
+      summary: Create a short URL
+      description: |
+        The request needs `Content-Type: application/json` and a body of at most 8 KiB.
+        Unknown fields are ignored. Submitting the same longURL twice creates two links.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateRequest"}
+            examples:
+              generated:
+                value: {longURL: "https://example.com/a?b=c#d"}
+              alias:
+                value: {longURL: "https://example.com/a", customURL: "myLink1"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CreateResponse"}
+              example:
+                shortURL: "http://localhost:8080/r?shortUrl=myLink1"
+                longURL: "https://example.com/a"
+        "400":
+          description: "`invalid_request`, `invalid_long_url` or `invalid_custom_url`"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error: {code: invalid_long_url, message: "longURL must be an absolute http or https URL"}
+        "409":
+          description: "`alias_taken`"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error: {code: alias_taken, message: "customURL is already in use"}
+        "429":
+          description: |
+            `rate_limited`: too many creates from this IP address. On AWS only, sent by
+            the infrastructure (WAF) before the request reaches the server.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error: {code: rate_limited, message: "too many requests"}
+        "500":
+          description: "`internal_error`: unexpected server fault"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error: {code: internal_error, message: "internal error"}
+        "503":
+          description: "`code_unavailable`: the database is unavailable or no code could be allocated; retrying later may work"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error: {code: code_unavailable, message: "could not create a link right now"}
+  /r:
+    get:
+      tags: [links]
+      operationId: followLink
+      summary: Redirect a short code to its long URL
+      description: Opened by people in a browser, so errors are not JSON.
+      parameters:
+        - name: shortUrl
+          in: query
+          required: true
+          description: Case-sensitive code. A missing or malformed value gives 404, not 400.
+          schema: {$ref: "#/components/schemas/ShortCode"}
+      responses:
+        "302":
+          description: Redirect
+          headers:
+            Location:
+              description: The longURL, byte for byte as submitted
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+        "404":
+          description: "Unknown or malformed code. Body is web/not-found.html, with `Cache-Control: no-store`."
+          content:
+            text/html:
+              schema: {type: string}
+        "503":
+          description: The link is not cached and the database is unavailable
+          content:
+            text/plain:
+              schema: {type: string}
+  /healthz:
+    get:
+      tags: [operations]
+      operationId: getHealth
+      summary: Process health; never checks the database
+      responses:
+        "200":
+          description: The process is running
+          content:
+            text/plain:
+              schema: {type: string, enum: [ok]}
+components:
+  schemas:
+    ShortCode:
+      type: string
+      pattern: "^[0-9A-Za-z]{7}$"
+    CreateRequest:
+      type: object
+      required: [longURL]
+      properties:
+        longURL:
+          type: string
+          maxLength: 2048
+          pattern: "^[!-~]+$"
+          description: |
+            Absolute http or https URL with a host. Printable ASCII only, no spaces:
+            other characters must already be percent-encoded, so that the redirect can
+            return the URL unchanged. Its hostname must not be the shortener's own
+            (compared without port or letter case). The server does not trim it.
+        customURL:
+          type: string
+          pattern: "^([0-9A-Za-z]{7})?$"
+          description: Optional alias. An empty string counts as omitted.
+    CreateResponse:
+      type: object
+      required: [shortURL, longURL]
+      properties:
+        shortURL:
+          type: string
+          description: Complete link, ready to share. Clients must not build it themselves.
+        longURL:
+          type: string
+          description: Exactly as submitted
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable. Clients choose behaviour by this and treat an unknown code as internal_error.
+              enum:
+                - invalid_request
+                - invalid_long_url
+                - invalid_custom_url
+                - alias_taken
+                - rate_limited
+                - code_unavailable
+                - internal_error
+            message:
+              type: string
+              description: English text for developers. May change; clients must not parse it.

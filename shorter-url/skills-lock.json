@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "terraform-skill": {
+      "commit": "f5a195992d84c8fb075b0176d666967cd07d2081",
+      "computedHash": "fed45b5fbf7dd143f8d506f58e8ec7ab3896c6f8cc05ab45bea1a58f3c31e101",
+      "skillPath": "skills/terraform-skill/SKILL.md",
+      "source": "antonbabenko/terraform-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

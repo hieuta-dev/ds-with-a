@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "aws-serverless@agent-plugins-for-aws": true,
+    "deploy-on-aws@agent-plugins-for-aws": true,
+    "frontend-design@claude-code-plugins": true
+  }
+}
