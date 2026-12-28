@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**No application code exists yet.** `PLAN.md` is the approved design for a URL shortener (Go, EC2, DynamoDB, embedded web UI). `specs/` splits it into backend, frontend, database and infra specs for parallel work. Read `specs/README.md` and the relevant team spec before implementing, and start only when the user asks. Everything below describes the planned design; update this file as the code lands.
+**Only the frontend exists so far:** `web` (pages) and `cmd/mockapi` (mock API). The backend, database and infra code is not written yet. `PLAN.md` is the approved design for a URL shortener (Go, EC2, DynamoDB, embedded web UI). `specs/` splits it into backend, frontend, database and infra specs for parallel work. Read `specs/README.md` and the relevant team spec before implementing, and start only when the user asks. Everything else below describes the planned design; update this file as the code lands.
 
 Go is not installed on the original dev machine (`brew install go`). Terraform and Docker are.
 
 Four workstreams own separate paths (see `specs/README.md`). They meet only at `specs/contracts/`, which wins if documents disagree. Change a contract before the code that depends on it, and update its fake or mock in the same change.
 
-## Commands (planned, no Makefile yet)
+## Commands (only `make mock` and `make test` exist yet)
 
 - `make up`: start DynamoDB Local in Docker
 - `make mock`: web pages with a mock API, no database

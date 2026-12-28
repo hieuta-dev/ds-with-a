@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn a long web address into a short one.">
+  <title>Shorten a link</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Shorten a link</h1>
+    <p class="lede">Paste a long web address and get a short one that’s easy to share.</p>
+
+    <noscript><p class="notice">This page needs JavaScript to create links. Please turn it on and reload.</p></noscript>
+
+    <form id="create-form" novalidate>
+      <div class="field">
+        <label for="long-url">Long URL</label>
+        <input id="long-url" type="text" inputmode="url" autocomplete="off" autocapitalize="none"
+          autocorrect="off" spellcheck="false" required aria-describedby="long-url-error">
+        <p id="long-url-error" class="error" aria-live="polite"></p>
+      </div>
+
+      <div class="field">
+        <label for="custom-url">Custom alias <span class="optional">(optional)</span></label>
+        <input id="custom-url" type="text" autocomplete="off" autocapitalize="none"
+          autocorrect="off" spellcheck="false" aria-describedby="custom-url-hint custom-url-error">
+        <p id="custom-url-hint" class="hint">7 letters or numbers</p>
+        <p id="custom-url-error" class="error" aria-live="polite"></p>
+      </div>
+
+      <p id="form-error" class="error" role="alert"></p>
+      <!-- Enabled by app.js, so the form cannot be submitted without it. -->
+      <button id="submit" class="button" type="submit" disabled>Shorten</button>
+    </form>
+
+    <section id="result" class="result" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading">Your short link</h2>
+      <p id="short-url" class="short-url"></p>
+      <div class="actions">
+        <button id="copy" class="button" type="button">Copy</button>
+        <a id="open" class="button button-quiet" target="_blank" rel="noopener noreferrer">Open</a>
+      </div>
+    </section>
+    <p id="copy-status" class="copy-status" role="status"></p>
+    <p id="status" class="visually-hidden" role="status"></p>
+  </main>
+</body>
+</html>
