@@ -4,21 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-**Only the frontend exists so far:** `web` (pages) and `cmd/mockapi` (mock API). The backend, database and infra code is not written yet. `PLAN.md` is the approved design for a URL shortener (Go, EC2, DynamoDB, embedded web UI). `specs/` splits it into backend, frontend, database and infra specs for parallel work. Read `specs/README.md` and the relevant team spec before implementing, and start only when the user asks. Everything else below describes the planned design; update this file as the code lands.
+**The database and frontend workstreams are implemented**: `internal/domain`, `internal/store`, `internal/ticket`, `internal/dynamo`, `cmd/localsetup` and DynamoDB Local; `web` (pages) and `cmd/mockapi` (mock API). The server and Terraform do not exist yet. `PLAN.md` is the approved design for a URL shortener (Go, EC2, DynamoDB, embedded web UI). `specs/` splits it into backend, frontend, database and infra specs for parallel work. Read `specs/README.md` and the relevant team spec before implementing, and start only when the user asks. Parts below that cover missing code describe the planned design; update this file as the code lands.
 
 Go is not installed on the original dev machine (`brew install go`). Terraform and Docker are.
 
 Four workstreams own separate paths (see `specs/README.md`). They meet only at `specs/contracts/`, which wins if documents disagree. Change a contract before the code that depends on it, and update its fake or mock in the same change.
 
-## Commands (only `make mock` and `make test` exist yet)
+## Commands
 
-- `make up`: start DynamoDB Local in Docker
+- `make up`, `make down`: start or stop DynamoDB Local in Docker
+- `make setup`: create missing local tables
 - `make mock`: web pages with a mock API, no database
-- `make run`: run the server against DynamoDB Local with dummy credentials; it must never reach a real AWS account
-- `make test`: unit tests with `-race`
-- `make test-integration`: tests that need DynamoDB Local
-- `make build`: linux/arm64 binary
+- `make test`: unit tests with `-race`; no Docker
+- `make test-integration`: tests that need DynamoDB Local (build tag `integration`)
 - Single test: `go test ./internal/<package> -run '^TestName$'`
+
+Planned, not in the Makefile yet:
+
+- `make run`: run the server against DynamoDB Local with dummy credentials; it must never reach a real AWS account
+- `make build`: linux/arm64 binary
 - `make infra-check`: Terraform format, validate and offline tests
 - `make release`: build and upload a server version to AWS
 
