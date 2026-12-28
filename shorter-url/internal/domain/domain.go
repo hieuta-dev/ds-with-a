@@ -1,5 +1,6 @@
 // Package domain holds the types and interfaces shared by the backend and the
-// database code. See specs/contracts/interfaces.md, section 1.
+// database code. It is specified in specs/contracts/interfaces.md; change that
+// file first.
 package domain
 
 import (

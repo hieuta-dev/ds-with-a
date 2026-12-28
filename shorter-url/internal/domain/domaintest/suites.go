@@ -1,139 +1,181 @@
 package domaintest
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"shorturl/internal/domain"
 )
 
-// RunLinkStore checks a domain.LinkStore. open returns an empty instance.
+const suiteTimeout = 30 * time.Second
+
+func suiteContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), suiteTimeout)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// RunLinkStore checks the domain.LinkStore contract. open returns an empty store.
 func RunLinkStore(t *testing.T, open func(t *testing.T) domain.LinkStore) {
-	link := func(code, longURL string) domain.Link {
+	link := func(code string) domain.Link {
 		return domain.Link{
 			ShortCode: code,
-			LongURL:   longURL,
-			IsCustom:  true,
+			LongURL:   "https://example.com/a%20b?x=1&y=%C3%A9#frag",
 			CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.UTC),
 		}
 	}
-	mustGet := func(t *testing.T, s domain.LinkStore, want domain.Link) {
-		t.Helper()
-		got, err := s.Get(t.Context(), want.ShortCode)
-		if err != nil {
-			t.Fatalf("Get(%q): %v", want.ShortCode, err)
-		}
-		if got.ShortCode != want.ShortCode || got.LongURL != want.LongURL ||
-			got.IsCustom != want.IsCustom || !got.CreatedAt.Equal(want.CreatedAt) {
-			t.Fatalf("Get(%q) = %+v, want %+v", want.ShortCode, got, want)
-		}
-	}
 
-	t.Run("create then get", func(t *testing.T) {
-		s := open(t)
-		custom := link("myLink1", "https://example.com/a?b=c&d=%20#e")
-		generated := link("0000001", "https://example.com/")
-		generated.IsCustom = false
-		for _, l := range []domain.Link{custom, generated} {
-			if err := s.Create(t.Context(), l); err != nil {
-				t.Fatal(err)
+	t.Run("CreateThenGet", func(t *testing.T) {
+		ctx, s := suiteContext(t), open(t)
+		for _, custom := range []bool{false, true} {
+			want := link(map[bool]string{false: "0000001", true: "myLink1"}[custom])
+			want.IsCustom = custom
+			if err := s.Create(ctx, want); err != nil {
+				t.Fatalf("Create: %v", err)
 			}
-			mustGet(t, s, l)
+			assertLink(ctx, t, s, want)
 		}
 	})
 
-	t.Run("second create is refused", func(t *testing.T) {
-		s := open(t)
-		first := link("myLink1", "https://example.com/first")
-		if err := s.Create(t.Context(), first); err != nil {
-			t.Fatal(err)
+	t.Run("SecondCreateChangesNothing", func(t *testing.T) {
+		ctx, s := suiteContext(t), open(t)
+		first := link("myLink1")
+		if err := s.Create(ctx, first); err != nil {
+			t.Fatalf("Create: %v", err)
 		}
-		err := s.Create(t.Context(), link("myLink1", "https://example.com/second"))
-		if !errors.Is(err, domain.ErrCodeTaken) {
-			t.Fatalf("second Create = %v, want ErrCodeTaken", err)
+		second := domain.Link{
+			ShortCode: "myLink1",
+			LongURL:   "https://other.example/",
+			IsCustom:  true,
+			CreatedAt: first.CreatedAt.Add(time.Hour),
 		}
-		mustGet(t, s, first)
+		if err := s.Create(ctx, second); !errors.Is(err, domain.ErrCodeTaken) {
+			t.Fatalf("second Create: got %v, want ErrCodeTaken", err)
+		}
+		assertLink(ctx, t, s, first)
 	})
 
-	t.Run("missing code", func(t *testing.T) {
-		if _, err := open(t).Get(t.Context(), "missing"); !errors.Is(err, domain.ErrNotFound) {
-			t.Fatalf("Get = %v, want ErrNotFound", err)
+	t.Run("MissingCode", func(t *testing.T) {
+		ctx, s := suiteContext(t), open(t)
+		if _, err := s.Get(ctx, "missing"); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("Get: got %v, want ErrNotFound", err)
 		}
 	})
 
-	t.Run("codes are case-sensitive", func(t *testing.T) {
-		s := open(t)
-		lower, upper := link("abcdefg", "https://example.com/lower"), link("ABCDEFG", "https://example.com/upper")
+	t.Run("CodesAreCaseSensitive", func(t *testing.T) {
+		ctx, s := suiteContext(t), open(t)
+		lower, upper := link("abcdefg"), link("ABCDEFG")
+		upper.LongURL = "https://upper.example/"
 		for _, l := range []domain.Link{lower, upper} {
-			if err := s.Create(t.Context(), l); err != nil {
-				t.Fatal(err)
+			if err := s.Create(ctx, l); err != nil {
+				t.Fatalf("Create %s: %v", l.ShortCode, err)
 			}
 		}
-		mustGet(t, s, lower)
-		mustGet(t, s, upper)
+		assertLink(ctx, t, s, lower)
+		assertLink(ctx, t, s, upper)
 	})
 
-	t.Run("concurrent creates have one winner", func(t *testing.T) {
-		s := open(t)
-		var wins atomic.Int32
+	t.Run("ConcurrentCreatesOfOneCode", func(t *testing.T) {
+		ctx, s := suiteContext(t), open(t)
+		const n = 50
+		links := make([]domain.Link, n)
+		errs := make([]error, n)
 		var wg sync.WaitGroup
-		for range 50 {
-			wg.Go(func() {
-				switch err := s.Create(t.Context(), link("myLink1", "https://example.com/")); {
-				case err == nil:
-					wins.Add(1)
-				case !errors.Is(err, domain.ErrCodeTaken):
-					t.Errorf("Create = %v, want nil or ErrCodeTaken", err)
-				}
-			})
+		for i := range n {
+			links[i] = link("popular")
+			links[i].LongURL = fmt.Sprintf("https://example.com/%d", i)
+			wg.Go(func() { errs[i] = s.Create(ctx, links[i]) })
 		}
 		wg.Wait()
-		if got := wins.Load(); got != 1 {
-			t.Fatalf("%d creates succeeded, want 1", got)
+
+		winner := -1
+		for i, err := range errs {
+			switch {
+			case err == nil && winner >= 0:
+				t.Fatalf("creates %d and %d both succeeded", winner, i)
+			case err == nil:
+				winner = i
+			case !errors.Is(err, domain.ErrCodeTaken):
+				t.Errorf("create %d: got %v, want ErrCodeTaken", i, err)
+			}
 		}
+		if winner < 0 {
+			t.Fatal("no create succeeded")
+		}
+		assertLink(ctx, t, s, links[winner])
 	})
 }
 
-// RunBlockReserver checks a domain.BlockReserver. open returns an empty instance.
+func assertLink(ctx context.Context, t *testing.T, s domain.LinkStore, want domain.Link) {
+	t.Helper()
+	got, err := s.Get(ctx, want.ShortCode)
+	if err != nil {
+		t.Fatalf("Get %s: %v", want.ShortCode, err)
+	}
+	if !got.CreatedAt.Equal(want.CreatedAt) || got.CreatedAt.Location() != time.UTC {
+		t.Errorf("CreatedAt: got %v, want %v in UTC", got.CreatedAt, want.CreatedAt)
+	}
+	got.CreatedAt, want.CreatedAt = time.Time{}, time.Time{}
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// RunBlockReserver checks the domain.BlockReserver contract. open returns a
+// reserver that has issued nothing.
 func RunBlockReserver(t *testing.T, open func(t *testing.T) domain.BlockReserver) {
-	t.Run("concurrent blocks never overlap", func(t *testing.T) {
-		r := open(t)
-		var mu sync.Mutex
-		seen := make(map[uint64]bool)
-		var wg sync.WaitGroup
-		for i := range 40 {
-			count := []int{1, 2, 7, 100}[i%4]
-			wg.Go(func() {
-				b, err := r.Reserve(t.Context(), count)
-				if err != nil {
-					t.Errorf("Reserve(%d): %v", count, err)
-					return
-				}
-				if b.Count != count || b.First < 1 || b.Step < 1 {
-					t.Errorf("Reserve(%d) = %+v", count, b)
-					return
-				}
-				mu.Lock()
-				defer mu.Unlock()
-				for n := range uint64(b.Count) {
-					id := b.First + n*b.Step
-					if seen[id] {
-						t.Errorf("ID %d issued twice", id)
-					}
-					seen[id] = true
-				}
-			})
+	t.Run("BlockShape", func(t *testing.T) {
+		ctx, r := suiteContext(t), open(t)
+		for _, count := range []int{1, 2, 1000} {
+			b, err := r.Reserve(ctx, count)
+			if err != nil {
+				t.Fatalf("Reserve(%d): %v", count, err)
+			}
+			if b.Count != count || b.First < 1 || b.Step < 1 {
+				t.Errorf("Reserve(%d) = %+v", count, b)
+			}
 		}
-		wg.Wait()
 	})
 
-	t.Run("count below 1 fails", func(t *testing.T) {
-		r := open(t)
+	t.Run("ConcurrentBlocksNeverOverlap", func(t *testing.T) {
+		ctx, r := suiteContext(t), open(t)
+		sizes := []int{1, 2, 7, 100, 1000}
+		const n = 50
+		blocks := make([]domain.Block, n)
+		errs := make([]error, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() { blocks[i], errs[i] = r.Reserve(ctx, sizes[i%len(sizes)]) })
+		}
+		wg.Wait()
+
+		owner := make(map[uint64]int)
+		for i, b := range blocks {
+			if errs[i] != nil {
+				t.Fatalf("Reserve %d: %v", i, errs[i])
+			}
+			if want := sizes[i%len(sizes)]; b.Count != want {
+				t.Fatalf("Reserve %d: got Count %d, want %d", i, b.Count, want)
+			}
+			for k := range b.Count {
+				id := b.First + uint64(k)*b.Step
+				if other, ok := owner[id]; ok {
+					t.Fatalf("ID %d is in both %+v and %+v", id, blocks[other], b)
+				}
+				owner[id] = i
+			}
+		}
+	})
+
+	t.Run("CountBelowOneFails", func(t *testing.T) {
+		ctx, r := suiteContext(t), open(t)
 		for _, count := range []int{0, -1} {
-			if b, err := r.Reserve(t.Context(), count); err == nil {
+			if b, err := r.Reserve(ctx, count); err == nil {
 				t.Errorf("Reserve(%d) = %+v, want an error", count, b)
 			}
 		}

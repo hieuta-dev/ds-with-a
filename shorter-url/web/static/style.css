@@ -1,1 +1,197 @@
-/* Placeholder; the frontend team replaces it (specs/frontend.md). */
+:root {
+  color-scheme: light dark;
+  --background: #FAF9F5;
+  --text: #141413;
+  --secondary: #5E5D59;
+  --button: #D97757;
+  --button-text: #141413;
+  --error: #A32D2D;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1F1E1D;
+    --text: #FAF9F5;
+    --secondary: #B0AEA5;
+    --error: #F0A0A0;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1.0625rem/1.6 system-ui, sans-serif;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: clamp(3rem, 12vh, 7rem) 1.5rem 4rem;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font: 400 clamp(2rem, 8vw, 2.75rem)/1.15 Georgia, serif;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.lede {
+  margin-bottom: 2.5rem;
+  color: var(--secondary);
+}
+
+.notice {
+  margin-bottom: 2rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--secondary);
+  border-radius: 0.5rem;
+}
+
+.field {
+  margin-bottom: 1.5rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+}
+
+.optional {
+  color: var(--secondary);
+  font-weight: 400;
+}
+
+input {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--secondary);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.hint,
+.error,
+.copy-status {
+  margin-top: 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.hint,
+.copy-status {
+  color: var(--secondary);
+}
+
+.error {
+  color: var(--error);
+}
+
+/* Live regions stay in the page while empty, so that changes are announced. */
+.error:empty,
+.copy-status:empty {
+  margin: 0;
+}
+
+/* The alias error takes the hint's place. It can appear as the mouse goes down
+   on the button, and moving the button then would lose the click. */
+.hint:has(+ .error:not(:empty)) {
+  display: none;
+}
+
+#form-error:not(:empty) {
+  margin-bottom: 1rem;
+}
+
+.button {
+  display: inline-block;
+  min-height: 3rem;
+  padding: 0.625rem 1.5rem;
+  border: 1px solid var(--button);
+  border-radius: 0.5rem;
+  background: var(--button);
+  color: var(--button-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+}
+
+[aria-busy="true"] .button:disabled {
+  cursor: progress;
+}
+
+.button-quiet {
+  border-color: var(--secondary);
+  background: transparent;
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.result {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--secondary);
+}
+
+.short-url {
+  margin-bottom: 1.25rem;
+  font-size: 1.1875rem;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

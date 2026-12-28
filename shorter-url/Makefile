@@ -1,30 +1,33 @@
-# Targets are defined in specs/contracts/config.md. Those marked "pending" belong
-# to a workstream that has not landed yet; its team replaces the recipe.
-
+# Targets are specified in specs/contracts/config.md. Those for AWS
+# are added with the code they need.
 PORT ?= 8080
 
-# Local values only: the endpoint is always set, so nothing here can reach AWS.
-LOCAL_ENV = AWS_REGION=us-east-1 URLS_TABLE=urls TICKETS_TABLE=tickets \
+# Local values. A fixed endpoint keeps these targets away from real AWS accounts.
+LOCAL_ENV := AWS_REGION=us-east-1 URLS_TABLE=urls TICKETS_TABLE=tickets \
 	DYNAMODB_ENDPOINT=http://localhost:8000
 
-pending = @echo "make $@: not implemented yet, see specs/$(1).md" >&2; exit 1
+.PHONY: up down setup run mock test test-integration build
 
-.PHONY: up down setup run mock test test-integration build infra-check release release-wait
+up: ## Start DynamoDB Local and wait until it answers
+	docker compose up -d --wait
 
-run: setup
+down: ## Stop DynamoDB Local; its data is lost
+	docker compose down
+
+setup: ## Create missing local tables
+	$(LOCAL_ENV) go run ./cmd/localsetup
+
+run: setup ## Server on DynamoDB Local; needs `make up`
 	$(LOCAL_ENV) PORT=$(PORT) BASE_URL=http://localhost:$(PORT) go run ./cmd/server
 
-test:
+mock: ## Mock API and web pages, no database
+	PORT=$(PORT) go run ./cmd/mockapi
+
+test: ## Unit tests; no Docker
 	go test -race ./...
 
-build:
+test-integration: ## Tests on DynamoDB Local; needs `make up`
+	$(LOCAL_ENV) go test -race -count=1 -tags integration ./...
+
+build: ## linux/arm64 server binary
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
-
-up down setup test-integration:
-	$(call pending,database)
-
-mock:
-	$(call pending,frontend)
-
-infra-check release release-wait:
-	$(call pending,infra)

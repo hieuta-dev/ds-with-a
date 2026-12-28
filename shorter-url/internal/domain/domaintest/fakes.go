@@ -1,5 +1,5 @@
-// Package domaintest has in-memory fakes of the domain interfaces, and the
-// shared test suites that every implementation must pass.
+// Package domaintest provides in-memory fakes of the domain interfaces, and
+// test suites that every implementation of them must pass.
 package domaintest
 
 import (
@@ -8,6 +8,11 @@ import (
 	"sync"
 
 	"shorturl/internal/domain"
+)
+
+var (
+	_ domain.LinkStore     = (*Store)(nil)
+	_ domain.BlockReserver = (*Reserver)(nil)
 )
 
 // Store is an in-memory domain.LinkStore.
@@ -29,7 +34,7 @@ func (s *Store) SetError(err error) {
 	s.err = err
 }
 
-// GetCalls returns the number of calls to Get, including failed ones.
+// GetCalls returns how often Get was called, including failed calls.
 func (s *Store) GetCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -48,6 +53,7 @@ func (s *Store) Create(ctx context.Context, l domain.Link) error {
 	if _, ok := s.links[l.ShortCode]; ok {
 		return domain.ErrCodeTaken
 	}
+	l.CreatedAt = l.CreatedAt.Round(0).UTC() // as after a database round trip
 	s.links[l.ShortCode] = l
 	return nil
 }
@@ -69,8 +75,8 @@ func (s *Store) Get(ctx context.Context, code string) (domain.Link, error) {
 	return l, nil
 }
 
-// Reserver is an in-memory domain.BlockReserver. Its blocks have Step 2, so
-// code that wrongly assumes consecutive IDs fails early.
+// Reserver is an in-memory domain.BlockReserver. It issues 1, 3, 5, ... so that
+// code assuming consecutive IDs fails early.
 type Reserver struct {
 	mu           sync.Mutex
 	next         uint64
@@ -89,7 +95,7 @@ func (r *Reserver) SetError(err error) {
 	r.err = err
 }
 
-// ReserveCalls returns the number of calls to Reserve, including failed ones.
+// ReserveCalls returns how often Reserve was called, including failed calls.
 func (r *Reserver) ReserveCalls() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -107,7 +113,7 @@ func (r *Reserver) Reserve(ctx context.Context, count int) (domain.Block, error)
 		return domain.Block{}, err
 	}
 	if count < 1 {
-		return domain.Block{}, fmt.Errorf("count must be at least 1, got %d", count)
+		return domain.Block{}, fmt.Errorf("domaintest: count must be at least 1, got %d", count)
 	}
 	b := domain.Block{First: r.next, Step: 2, Count: count}
 	r.next += 2 * uint64(count)
